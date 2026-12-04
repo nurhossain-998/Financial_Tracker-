@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+  TRANSFER
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+model User {
+  id             String                @id @default(cuid())
+  name           String
+  email          String                @unique
+  passwordHash   String
+  role           UserRole              @default(USER)
+  currency       String                @default("BDT")
+  dateFormat     String                @default("DD/MM/YYYY")
+  theme          String                @default("light")
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  accounts       Account[]
+  transactions   Transaction[]
+  categories     Category[]
+  budgets        Budget[]
+  savingsGoals   SavingsGoal[]
+  notifications  Notification[]
+  attachments    Attachment[]
+  settings       UserSettings?
+}
+
+model UserSettings {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  currency              String   @default("BDT")
+  dateFormat            String   @default("DD/MM/YYYY")
+  theme                 String   @default("light")
+  emailNotifications    Boolean  @default(true)
+  budgetAlerts          Boolean  @default(true)
+  lowBalanceAlerts      Boolean  @default(true)
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Account {
+  id             String        @id @default(cuid())
+  userId         String
+  name           String
+  type           String
+  balance        Decimal       @db.Decimal(18, 2)
+  currency       String        @default("BDT")
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions   Transaction[]
+  @@index([userId])
+}
+
+model Category {
+  id           String        @id @default(cuid())
+  userId       String
+  name         String
+  type         TransactionType
+  color        String        @default("#155eef")
+  icon         String        @default("tag")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  budgets      Budget[]
+  @@unique([userId, name, type])
+  @@index([userId, type])
+}
+
+model Transaction {
+  id            String          @id @default(cuid())
+  userId        String
+  accountId     String?
+  categoryId    String?
+  type          TransactionType
+  amount        Decimal         @db.Decimal(18, 2)
+  paymentMethod String
+  description   String
+  notes         String          @default("")
+  date          DateTime
+  recurring     Boolean         @default(false)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account       Account?        @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  category      Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  attachments   Attachment[]
+  @@index([userId, date])
+  @@index([userId, type])
+  @@index([categoryId])
+}
+
+model Budget {
+  id        String   @id @default(cuid())
+  userId    String
+  categoryId String
+  month     String
+  amount    Decimal  @db.Decimal(18, 2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  @@unique([userId, categoryId, month])
+  @@index([userId, month])
+}
+
+model SavingsGoal {
+  id           String               @id @default(cuid())
+  userId       String
+  name         String
+  targetAmount Decimal              @db.Decimal(18, 2)
+  targetDate   DateTime?
+  color        String               @default("#155eef")
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contributions SavingsContribution[]
+  @@index([userId])
+}
+
+model SavingsContribution {
+  id          String      @id @default(cuid())
+  goalId      String
+  amount      Decimal     @db.Decimal(18, 2)
+  date        DateTime    @default(now())
+  note        String      @default("")
+  createdAt   DateTime    @default(now())
+  goal        SavingsGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  @@index([goalId, date])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("info")
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, read])
+}
+
+model Attachment {
+  id            String      @id @default(cuid())
+  userId        String
+  transactionId String
+  fileName      String
+  fileUrl       String
+  mimeType      String
+  createdAt     DateTime    @default(now())
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  @@index([transactionId])
+}
